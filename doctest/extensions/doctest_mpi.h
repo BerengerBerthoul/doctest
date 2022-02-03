@@ -10,6 +10,23 @@ namespace doctest {
 
 std::unordered_map<int,mpi_sub_comm> sub_comms_by_size;
 
+// Can be safely called before MPI_Init()
+//   This is needed for MPI_TEST_CASE because we use doctest::skip()
+//   to prevent execution of tests where there is not enough procs,
+//   but doctest::skip() is called during test registration, that is, before main(), and hence before MPI_Init()
+int
+mpi_comm_world_size() {
+  #if defined(OPEN_MPI)
+    const char* size_str = std::getenv("OMPI_COMM_WORLD_SIZE");
+  #elif defined(I_MPI_VERSION) || defined(MPI_VERSION)
+    const char* size_str = std::getenv("PMI_SIZE"); // see https://community.intel.com/t5/Intel-oneAPI-HPC-Toolkit/Environment-variables-defined-by-intel-mpirun/td-p/1096703
+  #else
+    #error "Unknown MPI implementation"
+  #endif
+  if (size_str==nullptr) return 1; // not launched with mpirun/mpiexec, so assume only one process
+  return std::stoi(size_str);
+}
+
 std::string thread_level_to_string(int thread_lvl) {
   switch (thread_lvl) {
     case MPI_THREAD_SINGLE:     return "MPI_THREAD_SINGLE";
@@ -51,6 +68,7 @@ namespace doctest {
 // by other tests that requires a sub-comm of the same size
 extern std::unordered_map<int,mpi_sub_comm> sub_comms_by_size;
 
+int mpi_comm_world_size();
 int mpi_init_thread(int argc, char *argv[], int required_thread_support);
 void mpi_finalize();
 
@@ -64,7 +82,7 @@ void execute_mpi_test_case(F func) {
   }
   const mpi_sub_comm& sub = it->second;
   if (sub.comm != MPI_COMM_NULL) {
-    //func(sub.rank,nb_procs,sub.comm,std::integral_constant<int,nb_procs>{});
+    func(sub.rank,nb_procs,sub.comm,std::integral_constant<int,nb_procs>{});
   };
 }
 
@@ -84,7 +102,7 @@ void execute_mpi_test_case(F func) {
 
 #define DOCTEST_CREATE_MPI_TEST_CASE(name,nb_procs,func) \
   static void func(DOCTEST_UNUSED int test_rank, DOCTEST_UNUSED int test_nb_procs, DOCTEST_UNUSED MPI_Comm test_comm, DOCTEST_UNUSED std::integral_constant<int,nb_procs>); \
-  TEST_CASE(name * doctest::description("MPI_TEST_CASE")) { \
+  TEST_CASE(name * doctest::description("MPI_TEST_CASE") * doctest::skip(nb_procs>doctest::mpi_comm_world_size())) { \
     doctest::execute_mpi_test_case<nb_procs>(func); \
   } \
   static void func(DOCTEST_UNUSED int test_rank, DOCTEST_UNUSED int test_nb_procs, DOCTEST_UNUSED MPI_Comm test_comm, DOCTEST_UNUSED std::integral_constant<int,nb_procs> test_nb_procs_as_int_constant)

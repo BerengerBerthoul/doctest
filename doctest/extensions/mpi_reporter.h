@@ -106,7 +106,7 @@ public:
 
     if(rank == 0) {
       separator_to_stream();
-      s << Color::Cyan << "[doctest] " << Color::None << "glob assertions: " << std::setw(6)
+      s << Color::Cyan << "[doctest] " << Color::None << "assertions on all processes: " << std::setw(6)
         << g_numAsserts << " | "
         << ((g_numAsserts == 0 || anythingFailed) ? Color::None : Color::Green)
         << std::setw(6) << (g_numAsserts - g_numAssertsFailed) << " passed" << Color::None
@@ -186,7 +186,7 @@ public:
   }
 
   bool is_mpi_test_case() const {
-    return tc->m_description != nullptr 
+    return tc->m_description != nullptr
         && std::string(tc->m_description) == std::string("MPI_TEST_CASE");
   }
 
