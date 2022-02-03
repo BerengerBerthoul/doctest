@@ -8,7 +8,15 @@
 
 namespace doctest {
 
+// Each time a MPI_TEST_CASE is executed on N procs,
+// we need a sub-communicator of N procs to execute it.
+// It is then registered here and can be re-used
+// by other tests that requires a sub-comm of the same size
 std::unordered_map<int,mpi_sub_comm> sub_comms_by_size;
+
+// Record if at least one MPI_TEST_CASE was registered "skipped"
+// because there is not enought procs to execute it
+int nb_test_cases_skipped_insufficient_procs = 0;
 
 // Can be safely called before MPI_Init()
 //   This is needed for MPI_TEST_CASE because we use doctest::skip()
@@ -62,11 +70,8 @@ void mpi_finalize() {
 
 namespace doctest {
 
-// Each time a MPI_TEST_CASE is executed on N procs,
-// we need a sub-communicator of N procs to execute it.
-// It is then registered here and can be re-used
-// by other tests that requires a sub-comm of the same size
 extern std::unordered_map<int,mpi_sub_comm> sub_comms_by_size;
+extern int nb_test_cases_skipped_insufficient_procs;
 
 int mpi_comm_world_size();
 int mpi_init_thread(int argc, char *argv[], int required_thread_support);
@@ -86,6 +91,15 @@ void execute_mpi_test_case(F func) {
   };
 }
 
+inline bool
+insufficient_procs(int test_nb_procs) {
+  bool insufficient = test_nb_procs>mpi_comm_world_size();
+  if (insufficient) {
+    ++nb_test_cases_skipped_insufficient_procs;
+  }
+  return insufficient;
+}
+
 } // doctest
 
 
@@ -102,7 +116,7 @@ void execute_mpi_test_case(F func) {
 
 #define DOCTEST_CREATE_MPI_TEST_CASE(name,nb_procs,func) \
   static void func(DOCTEST_UNUSED int test_rank, DOCTEST_UNUSED int test_nb_procs, DOCTEST_UNUSED MPI_Comm test_comm, DOCTEST_UNUSED std::integral_constant<int,nb_procs>); \
-  TEST_CASE(name * doctest::description("MPI_TEST_CASE") * doctest::skip(nb_procs>doctest::mpi_comm_world_size())) { \
+  TEST_CASE(name * doctest::description("MPI_TEST_CASE") * doctest::skip(doctest::insufficient_procs(nb_procs))) { \
     doctest::execute_mpi_test_case<nb_procs>(func); \
   } \
   static void func(DOCTEST_UNUSED int test_rank, DOCTEST_UNUSED int test_nb_procs, DOCTEST_UNUSED MPI_Comm test_comm, DOCTEST_UNUSED std::integral_constant<int,nb_procs> test_nb_procs_as_int_constant)

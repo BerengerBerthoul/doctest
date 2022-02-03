@@ -11,6 +11,9 @@
 
 namespace doctest {
 
+extern int nb_test_cases_skipped_insufficient_procs;
+int mpi_comm_world_size();
+
 namespace {
 
 // https://stackoverflow.com/a/11826666/1583122
@@ -112,6 +115,9 @@ public:
         << std::setw(6) << (g_numAsserts - g_numAssertsFailed) << " passed" << Color::None
         << " | " << (g_numAssertsFailed > 0 ? Color::Red : Color::None) << std::setw(6)
         << g_numAssertsFailed << " failed" << Color::None << " |\n";
+      s << Color::Cyan << "[doctest] " << Color::Yellow << "WARNING: Skipped "
+        << nb_test_cases_skipped_insufficient_procs << " tests requiring more than " << mpi_comm_world_size()
+        << " MPI processes to run\n";
 
       separator_to_stream();
       if(g_numAssertsFailed > 0){
